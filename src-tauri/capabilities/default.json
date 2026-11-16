@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Minimal: core events only. No fs/http/shell.",
+  "windows": ["main", "popup*", "settings", "welcome", "capture"],
+  "permissions": ["core:default"]
+}

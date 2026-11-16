@@ -1,0 +1,51 @@
+[package]
+name = "lingo"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "lingo_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["macos-private-api", "tray-icon", "image-png"] } # private API = transparent window on macOS; tray-icon = tray menu
+serde = { version = "1", features = ["derive"] }          # already a tauri dep; settings JSON
+serde_json = "1"
+ureq = { version = "3", default-features = false, features = ["native-tls", "json"] } # OS TLS (Security.framework / SChannel): no C build, smaller, uses system certs
+keyring = { version = "3", features = ["apple-native", "windows-native"] }
+tauri-plugin-global-shortcut = "2"
+unicode-normalization = "0.1" # NFKC for the offline tokenizer (pure Rust)
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic"] } # ONNX Runtime binding; the runtime library lives in the downloadable offline pack, not the app
+sha2 = "0.10" # verify pack downloads
+base64 = "0.22" # already in the tree via tauri; encodes the cropped image for opt-in cloud OCR
+
+[target.'cfg(target_os = "macos")'.dependencies]
+tauri-nspanel = "2.1.1"
+# already compiled via tauri/nspanel; features add pasteboard + AX/keystroke FFI helpers
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", features = ["NSArray", "NSData", "NSString"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["NSPasteboard", "NSPasteboardItem", "NSEvent", "block2"] }
+core-foundation = "0.10"
+block2 = "0.6"
+# OCR (M8): official Vision + CoreGraphics bindings instead of hand-written ObjC FFI
+objc2-vision = { version = "0.3", default-features = false, features = ["std", "VNRequest", "VNRecognizeTextRequest", "VNObservation", "VNTypes", "VNRequestHandler", "objc2-core-graphics"] }
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFCGTypes"] }
+objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGImage", "CGDirectDisplay", "CGGeometry"] }
+
+[target.'cfg(windows)'.dependencies]
+# already a tauri dep; window styles + UI Automation + clipboard
+windows = { version = "0.62", features = [
+  "Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_UI_Accessibility", "Win32_System_Com",
+  "Win32_System_DataExchange", "Win32_System_Registry", "Win32_System_Threading", "Win32_System_Memory", "Win32_System_Ole", "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_Graphics_Gdi", "Media_Ocr", "Graphics_Imaging", "Storage_Streams", "Foundation", # OCR (M8): GDI grab + Windows.Media.Ocr
+] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

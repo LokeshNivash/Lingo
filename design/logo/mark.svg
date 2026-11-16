@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="30 28 320 328" width="320" height="328">
+  <title>Lingo mark</title>
+  <g fill="#000">
+    <path id="a" d="M195 40Q195 36 199 36L207 36Q211 36 211 40C214 120 252 166 338 166Q342 166 342 170L342 182Q342 186 338 186L199 186Q195 186 195 182Z"/>
+    <use href="#a" transform="rotate(180 190 192)"/>
+  </g>
+</svg>
