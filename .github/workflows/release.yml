@@ -20,6 +20,8 @@ jobs:
           - os: windows-latest
             args: --bundles nsis
     runs-on: ${{ matrix.os }}
+    env:
+      HAS_APPLE_CERT: ${{ secrets.APPLE_CERTIFICATE != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -30,7 +32,13 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with: { workspaces: src-tauri }
       - run: npm ci
-      - name: Build (signs/notarizes when secrets are set)
+      # Signing only runs when the certificate secret really exists. A missing secret arrives as an empty string, and the
+      # build tool would then try to import an empty certificate and fail, so the two cases are separate steps.
+      - name: Build (unsigned)
+        if: env.HAS_APPLE_CERT != 'true'
+        run: npm run tauri build -- ${{ matrix.args }}
+      - name: Build (signed and notarized)
+        if: env.HAS_APPLE_CERT == 'true'
         run: npm run tauri build -- ${{ matrix.args }}
         env:
           # macOS: Developer ID cert (.p12, base64) + notarization (Apple ID app-specific password)
