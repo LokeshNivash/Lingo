@@ -17,7 +17,7 @@
 
   const FIX = {
     nokey: "No API key set", badkey: "API key rejected", ratelimit: "Rate limited, try again",
-    network: "No network connection", empty: "Nothing to translate", error: "Translation failed",
+    network: "No network connection", nopack: "Offline pack not installed. Download it in Settings", unsupported: "Offline can only translate English, Tamil, Telugu, Hindi and Kannada", empty: "Nothing to translate", error: "Translation failed",
   };
   const name = (c) => langs.find(([k]) => k === c)?.[1] ?? c;
   const base = (c) => c.split("-")[0].toLowerCase();
@@ -102,7 +102,7 @@
     {#if more}
       <div class="more">
         <!-- svelte-ignore a11y_autofocus -->
-        <input placeholder="Search languages" bind:value={q} autofocus />
+        <input placeholder="Search languages" bind:value={q} autofocus autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" />
         <div class="list">
           {#each others as [c, n]}
             <button class="item" class:on={d.target === c} onclick={() => pick(c)}>{n}</button>

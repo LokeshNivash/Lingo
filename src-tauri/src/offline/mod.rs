@@ -184,6 +184,11 @@ fn run(engine: &mut Engine, text: &str, src: &str, tgt: &str) -> Result<String, 
     Ok(out.join(" "))
 }
 
+/// Languages the offline pack can translate (to or from English).
+pub fn supports(code: &str) -> bool {
+    script::tag(code).is_some()
+}
+
 pub struct Offline {
     pub root: PathBuf,
 }

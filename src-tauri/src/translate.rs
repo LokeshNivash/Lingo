@@ -41,11 +41,8 @@ async fn run(app: &AppHandle, target: Option<String>) -> TranslateResult {
     // Translating Tamil into Tamil is pointless: when the default target equals the detected language, use English.
     // (A language the user picked explicitly with a chip is always respected.)
     let target = if !explicit && source == Some(target.as_str()) && target != "en" { "en".to_string() } else { target };
-
-    if explicit && cfg.target.as_deref() != Some(&target) {
-        cfg.target = Some(target.clone());
-        settings::save(app, &cfg);
-    }
+    // The offline pack covers only a few languages: a default it can't do falls back to English instead of failing every time.
+    let target = if !explicit && provider_name == "offline" && !crate::offline::supports(&target) { "en".to_string() } else { target };
     let tgt = target.clone();
     #[cfg(debug_assertions)]
     eprintln!("translate: lang {:?} -> {} (explicit={})", source, target, explicit); // codes only, never the text
@@ -65,13 +62,19 @@ async fn run(app: &AppHandle, target: Option<String>) -> TranslateResult {
     #[cfg(debug_assertions)]
     eprintln!("translate: {}", match &result { Ok(Ok(_)) => "ok", Ok(Err(None)) => "nokey", Ok(Err(Some(e))) => match e { ProviderError::BadKey => "badkey", ProviderError::RateLimited => "ratelimit", ProviderError::Network => "network", ProviderError::Other => "other", ProviderError::NoPack => "nopack", ProviderError::Unsupported => "unsupported" }, Err(_) => "join" });
     match result {
-        Ok(Ok(t)) => TranslateResult {
+        Ok(Ok(t)) => {
+            if explicit && cfg.target.as_deref() != Some(&target) {
+                cfg.target = Some(target.clone());
+                settings::save(app, &cfg);
+            }
+            TranslateResult {
             status: "ok",
             text: t.text,
             detected: t.detected.or(source.map(String::from)),
             target,
             offline,
-        },
+            }
+        }
         Ok(Err(None)) => fail("nokey", target),
         Ok(Err(Some(ProviderError::BadKey))) => fail("badkey", target),
         Ok(Err(Some(ProviderError::RateLimited))) => fail("ratelimit", target),
