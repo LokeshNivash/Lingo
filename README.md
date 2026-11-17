@@ -25,3 +25,6 @@ Signing is optional and activated by repository secrets:
 - macOS: `APPLE_CERTIFICATE` (base64 .p12), `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, and for notarization
   `APPLE_ID`, `APPLE_PASSWORD` (app-specific password), `APPLE_TEAM_ID`.
 - Windows: not wired yet (needs a code-signing certificate; add a `signCommand` under `bundle.windows` in `tauri.conf.json`).
+
+## Licence and credits
+MIT, see `LICENSE`. Third-party software, models and services are credited in `NOTICE.md` (including AI4Bharat's IndicTrans2 and Microsoft's ONNX Runtime for the optional offline pack).

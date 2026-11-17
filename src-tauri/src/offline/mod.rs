@@ -71,33 +71,59 @@ fn dylib_name() -> &'static str {
     if cfg!(target_os = "windows") { "onnxruntime.dll" } else { "libonnxruntime.dylib" }
 }
 
+fn session_level() -> ort::session::builder::GraphOptimizationLevel {
+    use ort::session::builder::GraphOptimizationLevel as L;
+    #[cfg(debug_assertions)]
+    if let Ok(v) = std::env::var("LINGO_OPT") {
+        return match v.as_str() { "0" => L::Disable, "1" => L::Level1, "2" => L::Level2, _ => L::All };
+    }
+    L::Level1
+}
+
+/// Load one direction. The two ONNX sessions and the tokenizer/dictionaries are independent, so they load in parallel.
 fn load_dir(env: &Arc<Environment>, dir: &Path) -> Result<Dir, ProviderError> {
     let sess = |f: &str| -> Result<Session, ProviderError> {
-        (|| -> ort::Result<Session> {
+        #[cfg(debug_assertions)]
+        let t = std::time::Instant::now();
+        let r = (|| -> ort::Result<Session> {
             let mut b = Session::builder(env)?;
             b = b.with_intra_threads(4)?;
+            b = b.with_optimization_level(session_level())?;
             b.commit_from_file(dir.join(f))
         })()
-        .map_err(|_| ProviderError::Other)
+        .map_err(|_| ProviderError::Other);
+        #[cfg(debug_assertions)]
+        eprintln!("PROFILE session {f}: {:?}", t.elapsed());
+        r
     };
     let json = |f: &str| -> Result<HashMap<String, i64>, ProviderError> {
         serde_json::from_slice(&std::fs::read(dir.join(f)).map_err(|_| ProviderError::NoPack)?).map_err(|_| ProviderError::Other)
     };
-    let tgt = json("dict.TGT.json")?;
-    let mut tgt_inv = vec![String::new(); tgt.len() + 1];
-    for (p, i) in tgt {
-        if let Some(slot) = tgt_inv.get_mut(i as usize) {
-            *slot = p;
-        }
-    }
-    let model = std::fs::read(dir.join("model.SRC")).map_err(|_| ProviderError::NoPack)?;
-    Ok(Dir {
-        enc: sess("encoder_model.onnx")?,
-        dec: sess("decoder_model.onnx")?,
-        src_dict: json("dict.SRC.json")?,
-        tgt_inv,
-        src_bpe: spm::Bpe::from_model(&model).ok_or(ProviderError::Other)?,
+    std::thread::scope(|sc| {
+        let enc = sc.spawn(|| sess("encoder_model.onnx"));
+        let dec = sc.spawn(|| sess("decoder_model.onnx"));
+        let vocab = sc.spawn(|| -> Result<(HashMap<String, i64>, Vec<String>), ProviderError> {
+            let src_dict = json("dict.SRC.json")?;
+            let tgt = json("dict.TGT.json")?;
+            let mut tgt_inv = vec![String::new(); tgt.len() + 1];
+            for (p, i) in tgt {
+                if let Some(slot) = tgt_inv.get_mut(i as usize) {
+                    *slot = p;
+                }
+            }
+            Ok((src_dict, tgt_inv))
+        });
+        let model = std::fs::read(dir.join("model.SRC")).map_err(|_| ProviderError::NoPack)?;
+        let src_bpe = spm::Bpe::from_model(&model).ok_or(ProviderError::Other)?;
+        let (src_dict, tgt_inv) = vocab.join().map_err(|_| ProviderError::Other)??;
+        Ok(Dir {
+            enc: enc.join().map_err(|_| ProviderError::Other)??,
+            dec: dec.join().map_err(|_| ProviderError::Other)??,
+            src_dict,
+            tgt_inv,
+            src_bpe,
         })
+    })
 }
 
 impl Engine {
@@ -166,22 +192,39 @@ impl Dir {
     }
 }
 
-fn run(engine: &mut Engine, text: &str, src: &str, tgt: &str) -> Result<String, ProviderError> {
-    let parts: Vec<String> = script::sentences(text);
-    let mut out = Vec::new();
-    for s in &parts {
-        let t = if tgt == "en" {
-            engine.dir(true)?.sentence(s, src, "en")?
-        } else if src == "en" {
-            engine.dir(false)?.sentence(s, "en", tgt)?
-        } else {
-            // Indic -> Indic: pivot through English
-            let mid = engine.dir(true)?.sentence(s, src, "en")?;
-            engine.dir(false)?.sentence(&mid, "en", tgt)?
-        };
-        out.push(t);
+/// Language of one sentence from its script (mixed text is common: Tamil lines next to English ones).
+/// Latin script counts as English; anything unrecognised keeps the text-wide guess.
+fn part_lang(s: &str, fallback: &str) -> String {
+    use crate::detect::{detect, language_code, Script};
+    match detect(s) {
+        Script::Latin => "en".to_string(),
+        Script::Other => fallback.to_string(),
+        sc => language_code(sc).unwrap_or(fallback).to_string(),
     }
-    Ok(out.join(" "))
+}
+
+fn run(engine: &mut Engine, lines: &[Vec<(String, String)>], tgt: &str) -> Result<String, ProviderError> {
+    let mut out_lines = Vec::new();
+    for line in lines {
+        let mut out = Vec::new();
+        for (s, src) in line {
+            let src = src.as_str();
+            let t = if src == tgt {
+                s.clone() // already in the target language: leave it exactly as written
+            } else if tgt == "en" {
+                engine.dir(true)?.sentence(s, src, "en")?
+            } else if src == "en" {
+                engine.dir(false)?.sentence(s, "en", tgt)?
+            } else {
+                // Indic -> Indic: pivot through English
+                let mid = engine.dir(true)?.sentence(s, src, "en")?;
+                engine.dir(false)?.sentence(&mid, "en", tgt)?
+            };
+            out.push(t);
+        }
+        out_lines.push(out.join(" "));
+    }
+    Ok(out_lines.join("\n"))
 }
 
 /// Languages the offline pack can translate (to or from English).
@@ -200,11 +243,20 @@ impl Provider for Offline {
         if script::tag(target).is_none() || script::tag(src).is_none() || src == target {
             return Err(ProviderError::Unsupported);
         }
+        let lines: Vec<Vec<(String, String)>> = text
+            .lines()
+            .map(|ln| script::sentences(ln).into_iter().map(|p| { let l = part_lang(&p, src); (p, l) }).collect::<Vec<_>>())
+            .filter(|l: &Vec<(String, String)>| !l.is_empty())
+            .collect();
+        // Nothing needs translating (every sentence is already in the target language): no models, no pack needed.
+        if lines.iter().flatten().all(|(_, l)| l == target) {
+            return Ok(Translation { text: text.trim().to_string(), detected: Some(src.to_string()) });
+        }
         let mut guard = ENGINE.lock().unwrap();
         if guard.is_none() {
             *guard = Some(Engine::open(self.root.clone())?);
         }
-        let out = run(guard.as_mut().unwrap(), text, src, target)?;
+        let out = run(guard.as_mut().unwrap(), &lines, target)?;
         Ok(Translation { text: out, detected: Some(src.to_string()) })
     }
 }

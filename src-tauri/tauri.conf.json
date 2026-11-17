@@ -27,7 +27,7 @@
       "icons/icon.ico"
     ],
     "category": "Utility",
-    "copyright": "Copyright \u00a9 2026 Lingo contributors",
+    "copyright": "Copyright © 2026 Lokesh Nivash",
     "shortDescription": "Translate any selected text, anywhere.",
     "longDescription": "A tiny always-on-top widget that translates selected text in any app. No accounts, no telemetry.",
     "macOS": {

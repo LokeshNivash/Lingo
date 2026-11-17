@@ -82,3 +82,24 @@ fn mixed_script_pivot() {
     assert!(r.is_ok());
     unload();
 }
+
+#[test]
+fn sentences_already_in_the_target_language_need_no_pack() {
+    // Mixed text where every sentence is English and the target is English: passes through, even with no pack installed.
+    let o = Offline { root: PathBuf::from("/nonexistent") };
+    let r = o.translate("We are hiring. Contact us: 8151858670", Some("ta"), "en").unwrap();
+    assert_eq!(r.text, "We are hiring. Contact us: 8151858670");
+}
+
+#[test]
+fn mixed_text_keeps_english_lines_and_translates_the_rest() {
+    let Ok(root) = std::env::var("LINGO_PACK_DIR") else { return };
+    let o = Offline { root: PathBuf::from(root) };
+    let r = o.translate("We are hiring female telecallers\nவாடிக்கையாளர்களுக்கு உதவ எங்களுடன் இணையுங்கள்\nContact us: 8151858670", Some("ta"), "en").unwrap();
+    eprintln!("{}", r.text);
+    let lines: Vec<&str> = r.text.lines().collect();
+    assert_eq!(lines.len(), 3, "line breaks are kept: {}", r.text);
+    assert_eq!(lines[0], "We are hiring female telecallers");
+    assert_eq!(lines[2], "Contact us: 8151858670");
+    unload();
+}
