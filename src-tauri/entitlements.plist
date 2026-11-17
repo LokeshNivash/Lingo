@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- Hardened runtime, no sandbox (Accessibility APIs need it), no extra entitlements: outbound HTTPS needs none. -->
-<plist version="1.0"><dict/></plist>
+<!-- Hardened runtime, no sandbox (Accessibility APIs need that). Outbound HTTPS needs no entitlement.
+     disable-library-validation: the offline pack's ONNX Runtime library is downloaded at run time and is not signed by us. -->
+<plist version="1.0"><dict>
+  <key>com.apple.security.cs.disable-library-validation</key><true/>
+</dict></plist>
