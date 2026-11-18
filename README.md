@@ -11,8 +11,13 @@ A tiny always-on-top icon. Select text in any app, click the icon (or press ⌥�
 ## Install
 - **macOS (12+):** open the `.dmg`, drag Lingo to Applications. Lingo needs *Accessibility* permission to read selections
   (System Settings → Privacy & Security → Accessibility), and *Screen Recording* for Capture area.
-  Unsigned builds: right-click the app → Open the first time.
-- **Windows:** run the `.exe` (per-user, no admin). Unsigned builds show SmartScreen: *More info → Run anyway*.
+- **Windows:** run the `.exe` (per-user, no admin).
+
+### First launch of unsigned builds
+The installers are not yet signed with a paid developer certificate, so both systems warn on first launch. Nothing is wrong with the app; the source is in this repository.
+- **macOS:** "Lingo Not Opened" → *Done*, then System Settings → Privacy & Security → scroll down → *Open Anyway*. If Accessibility keeps asking after an update, run `tccutil reset Accessibility app.lingo.widget` and grant it once more (the ad-hoc signature changes with each build).
+- **Windows:** SmartScreen: *More info → Run anyway*. If *Smart App Control* blocks it ("may be unsafe"), it has no per-app override; the only way through is turning Smart App Control off in Windows Security → App & browser control. That lowers protection for every app, so decide knowingly.
+- Signing and notarization are planned; until then these steps are needed once per install.
 
 There is no auto-update; download new versions from the Releases page.
 
